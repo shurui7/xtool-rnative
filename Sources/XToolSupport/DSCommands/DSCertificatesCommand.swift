@@ -23,7 +23,7 @@ struct DSCertificatesRevokeCommand: AsyncParsableCommand {
         abstract: "Revoke certificates"
     )
 
-    @Argument(help: "IDs of the certificates to revoke, as shown by `xtool ds certificates list`")
+    @Argument(help: "IDs of the certificates to revoke, as shown by `xtool-rnative ds certificates list`")
     var ids: [String]
 
     @Flag(name: [.short, .long], help: "Don't ask for confirmation")

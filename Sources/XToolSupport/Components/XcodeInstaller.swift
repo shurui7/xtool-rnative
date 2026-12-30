@@ -17,7 +17,7 @@ struct XcodeInstaller {
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else {
                 throw Console.Error("""
                 Could not read file or directory at path '\(path)'.
-                  See 'xtool help xcode install' for usage.
+                  See 'xtool-rnative help xcode install' for usage.
                 """)
             }
 

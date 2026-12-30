@@ -15,7 +15,7 @@ struct NewCommand: AsyncParsableCommand {
         help: ArgumentHelp(
             "Skip setup steps. (default: false)",
             discussion: """
-            By default, this command first invokes `xtool setup` to complete \
+            By default, this command first invokes `xtool-rnative setup` to complete \
             any missing setup steps, like authenticating and installing the SDK. Use \
             this flag to always skip setup.
             """
@@ -175,6 +175,6 @@ struct NewCommand: AsyncParsableCommand {
 
         d.out.print("\nFinished generating project \(name). Next steps:")
         d.out.print("- Enter the directory with `cd \(name)`")
-        d.out.print("- Build and run with `xtool dev`")
+        d.out.print("- Build and run with `xtool-rnative dev`")
     }
 }

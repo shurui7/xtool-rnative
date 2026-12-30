@@ -5,7 +5,7 @@ import Superutils
 
 /// The copy of Xcode that xtool builds against on Linux.
 ///
-/// This is either the `xcode` component (managed with `xtool xcode`),
+/// This is either the `xcode` component (managed with `xtool-rnative xcode`),
 /// or an `Xcode.app` supplied via `XTL_XCODE_APP`.
 struct XcodeInstallation: Sendable, Equatable {
     enum Source: Sendable, Equatable {
@@ -114,7 +114,7 @@ struct XcodeInstallation: Sendable, Equatable {
             throw Console.Error(message)
         }
         try SlimXcode.checkCompatible(app: app, remedy: """
-        Please recreate it with `xtool xcode prepare --slim <path to Xcode.xip or Xcode.app> <output>`.
+        Please recreate it with `xtool-rnative xcode prepare --slim <path to Xcode.xip or Xcode.app> <output>`.
         """)
         return XcodeInstallation(app: app, source: .environment)
     }
@@ -140,7 +140,7 @@ struct XcodeInstallation: Sendable, Equatable {
         // dirExists follows symlinks, so this also catches dangling --symlink installs
         guard developerDirectory(app: componentApp).dirExists else { return nil }
         try SlimXcode.checkCompatible(app: componentApp, remedy: """
-        Please reinstall Xcode with `xtool xcode install [--slim] <path to Xcode.xip or Xcode.app>`.
+        Please reinstall Xcode with `xtool-rnative xcode install [--slim] <path to Xcode.xip or Xcode.app>`.
         """)
         return XcodeInstallation(app: componentApp, source: .component)
     }
@@ -199,7 +199,7 @@ struct XcodeInstallation: Sendable, Equatable {
 
         try FileManager.default.createDirectory(at: componentDirectory, withIntermediateDirectories: true)
         let legacyApp = bundle.appending(path: "Xcode.app")
-        // Bundles created with `xtool sdk install --slim` only contain parts of Xcode. Their
+        // Bundles created with `xtool-rnative sdk install --slim` only contain parts of Xcode. Their
         // contents don't match any version of SlimXcode.rules, so mark them as incompatible.
         if bundle.appending(path: "slim-marker").fileOrSymlinkExists {
             try SlimXcode.writeMarker(SlimXcode.Marker(version: 0), app: legacyApp)

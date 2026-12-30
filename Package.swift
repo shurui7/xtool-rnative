@@ -56,7 +56,7 @@ let package = Package(
             targets: ["XToolSupport"]
         ),
         .executable(
-            name: "xtool",
+            name: "xtool-rnative",
             targets: ["xtool"]
         ),
     ],

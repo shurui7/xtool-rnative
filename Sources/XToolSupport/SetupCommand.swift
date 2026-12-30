@@ -11,7 +11,7 @@ struct SetupCommand: AsyncParsableCommand {
         discussion: """
         Authenticates with Apple if needed, then installs any missing components.
 
-        On Linux, this is equivalent to running `xtool auth && xtool xcode install`. \
+        On Linux, this is equivalent to running `xtool-rnative auth && xtool-rnative xcode install`. \
         If XTL_XCODE_APP is set to the path of an Xcode.app, that Xcode is used instead of installing one.
         """
     )

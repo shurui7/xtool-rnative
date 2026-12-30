@@ -111,4 +111,4 @@ COPY --from=build-xtool /xtool/Linux/packages/xtool-*.AppImage /xtool/xtool.AppI
 RUN (cd /xtool && ./xtool.AppImage --appimage-extract) \
     && mv /xtool/squashfs-root /usr/local/xtool \
     && rm -rf /xtool \
-    && ln -s /usr/local/xtool/AppRun /usr/local/bin/xtool
+    && ln -s /usr/local/xtool/AppRun /usr/local/bin/xtool-rnative

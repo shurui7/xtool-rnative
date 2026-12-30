@@ -52,7 +52,7 @@ extension AuthToken {
 
     static func saved() throws -> Self {
         guard let token = try savedIfPresent() else {
-            throw Console.Error("Please log in with `xtool auth` before running this command.")
+            throw Console.Error("Please log in with `xtool-rnative auth` before running this command.")
         }
         return token
     }

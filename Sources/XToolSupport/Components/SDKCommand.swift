@@ -4,7 +4,7 @@ import XCLIUtils
 struct SDKCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "sdk",
-        abstract: "No longer supported: use `xtool xcode` instead",
+        abstract: "No longer supported: use `xtool-rnative xcode` instead",
         shouldDisplay: false,
     )
 
@@ -13,7 +13,7 @@ struct SDKCommand: AsyncParsableCommand {
 
     func run() async throws {
         throw Console.Error("""
-        'xtool sdk' is no longer supported. Use 'xtool xcode' instead.
+        'xtool-rnative sdk' is no longer supported. Use 'xtool-rnative xcode' instead.
         """)
     }
 }

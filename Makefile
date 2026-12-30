@@ -44,7 +44,7 @@ endif
 .PHONY: linux
 # dev build for Linux
 linux:
-	swift build --product xtool $(ALL_SWIFTFLAGS)
+	swift build --product xtool-rnative $(ALL_SWIFTFLAGS)
 
 .PHONY: linux-clean
 # clean build artifacts for Linux

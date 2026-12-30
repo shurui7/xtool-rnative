@@ -13,9 +13,9 @@ fi
 rm -rf staging/tmp
 mkdir -p staging/tmp staging/linuxdeploy
 
-swift build --package-path .. -c release --product xtool
+swift build --package-path .. -c release --product xtool-rnative
 bin="$(swift build --package-path .. -c release --show-bin-path)"
-strip "${bin}/xtool"
+strip "${bin}/xtool-rnative"
 
 curr_git_info="$(git ls-remote https://github.com/linuxdeploy/linuxdeploy refs/tags/continuous)"
 if [[ -z "$curr_git_info" ]]; then
@@ -47,7 +47,7 @@ find "${bin}"/ -maxdepth 1 \( -name '*.resources' -or -name '*.bundle' \) -print
 
 # bundle the Darwin toolchain in XToolSupport's resources (Bundle.module)
 echo "[info] Building Darwin toolchain"
-"${bin}/xtool" darwin-toolchain export --arch "${curr_arch}" \
+"${bin}/xtool-rnative" darwin-toolchain export --arch "${curr_arch}" \
     staging/tmp/AppDir/usr/bin/xtool_XToolSupport.bundle/darwin-toolchain
 
 export LINUXDEPLOY_OUTPUT_VERSION="${XTOOL_VERSION:-unversioned}"
@@ -56,7 +56,7 @@ export LDAI_UPDATE_INFORMATION="gh-releases-zsync|xtool-org|xtool|latest|xtool-$
 ./staging/linuxdeploy/linuxdeploy.AppImage \
     --appdir staging/tmp/AppDir \
     --output appimage \
-    -e "${bin}/xtool" \
+    -e "${bin}/xtool-rnative" \
     -d xtool.desktop \
     -i xtool.png
 mkdir -p packages

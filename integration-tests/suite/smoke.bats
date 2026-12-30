@@ -5,13 +5,13 @@ setup() {
 }
 
 @test "can run xtool" {
-    xtool --version
+    xtool-rnative --version
 }
 
 @test "can build a fresh app" {
-    xtool new --skip-setup MyApp
+    xtool-rnative new --skip-setup MyApp
     cd MyApp
-    xtool dev build
+    xtool-rnative dev build
     llvm-objdump -p ./xtool/MyApp.app/MyApp | grep "\bcmd LC_BUILD_VERSION\b" -a2 | grep "\bplatform ios\b"
 }
 

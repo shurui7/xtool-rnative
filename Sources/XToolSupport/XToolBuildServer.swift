@@ -57,7 +57,7 @@ actor XToolBuildServer: QueueBasedMessageHandler {
         state = .initializing
         do {
             guard try await d.toolchain.swiftVersion.supportsSwiftBuild else {
-                throw Console.Error("`xtool dev build-server` requires Swift 6.4 or later")
+                throw Console.Error("`xtool-rnative dev build-server` requires Swift 6.4 or later")
             }
             let project = try await XToolProject.discover(start: directory)
             let description = try await project.describe(configuration: .debug, triple: triple, scheme: scheme)

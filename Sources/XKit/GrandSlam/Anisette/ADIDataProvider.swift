@@ -297,13 +297,13 @@ public struct ADIError: Error, CustomStringConvertible {
         switch code {
         case -45061:
             return """
-            You were logged out. Please log in again with `xtool auth`.
+            You were logged out. Please log in again with `xtool-rnative auth`.
 
             If you see this repeatedly, please file an issue at https://github.com/xtool-org/xtool/issues/new/choose
             """
         default:
             return """
-            Apple Anisette library returned error \(code). Please try logging in again with `xtool auth`.
+            Apple Anisette library returned error \(code). Please try logging in again with `xtool-rnative auth`.
 
             If this problem persists, file an issue at https://github.com/xtool-org/xtool/issues/new/choose
             """

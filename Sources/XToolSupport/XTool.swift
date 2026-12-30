@@ -16,9 +16,9 @@ public enum XTool {
 
 private struct XToolCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "xtool",
+        commandName: "xtool-rnative",
         abstract: "Cross-platform Xcode replacement",
-        version: "xtool \(XTool.version)",
+        version: "xtool-rnative \(XTool.version)",
         subcommands: [
             EmulateToolCommand.self,
             // deprecated

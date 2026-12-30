@@ -33,9 +33,9 @@ cd "$(dirname "$0")/.."
 
 project_dir="$PWD"
 
-swift build --product xtool
+swift build --product xtool-rnative
 swift test
-ln -fs $PWD/.build/debug/xtool /usr/local/bin/xtool
+ln -fs $PWD/.build/debug/xtool-rnative /usr/local/bin/xtool-rnative
 hash -r
 
 mkdir /testroot
@@ -43,7 +43,7 @@ cd /testroot
 export XDG_CONFIG_HOME="/testroot/config"
 
 echo "Installing Xcode"
-xtool xcode install --symlink "$XTL_TEST_XCODE_APP"
+xtool-rnative xcode install --symlink "$XTL_TEST_XCODE_APP"
 
 echo "Running tests..."
 bats "$project_dir/integration-tests/suite"

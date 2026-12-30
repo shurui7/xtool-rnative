@@ -1,8 +1,8 @@
 import Foundation
 import XUtils
 
-/// Describes the parts of Xcode.app retained by `xtool xcode install --slim`
-/// and `xtool xcode prepare --slim`.
+/// Describes the parts of Xcode.app retained by `xtool-rnative xcode install --slim`
+/// and `xtool-rnative xcode prepare --slim`.
 ///
 /// Slim copies of Xcode can't be repaired in place, so if a different version of
 /// xtool needs other parts of Xcode, the user has to recreate them. To detect this,

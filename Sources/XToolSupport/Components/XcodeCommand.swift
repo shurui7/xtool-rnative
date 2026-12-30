@@ -145,9 +145,9 @@ struct XcodePrepareCommand: AsyncParsableCommand {
         the parts that xtool uses.
 
         The "prepared" Xcode app is written to <output>/Xcode.app. You can later \
-        run `xtool xcode install` or point to it by setting \(XcodeInstallation.environmentVariable).
+        run `xtool-rnative xcode install` or point to it by setting \(XcodeInstallation.environmentVariable).
 
-        You don't normally *need* this command (`xtool xcode install` handles the \
+        You don't normally *need* this command (`xtool-rnative xcode install` handles the \
         preparation too) but it's useful if you want to prepare Xcode once and then \
         re-use it, such as on CI.
 
