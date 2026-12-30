@@ -13,7 +13,12 @@ extension EmulatedTools: DependencyKey {
             SwiftCompilerTool(),
             MetalTool(),
         ]
-        #if !os(macOS)
+        #if os(macOS)
+        tools += [
+            InterfaceBuilderTool(name: "ibtool"),
+            InterfaceBuilderTool(name: "actool"),
+        ]
+        #else
         tools += [
             LSRegisterTool(),
             EmbeddedBinaryValidationTool(),
@@ -29,6 +34,35 @@ extension EmulatedTools: DependencyKey {
         return tools
     }())
 }
+
+#if os(macOS)
+/// Runs one of Xcode's `ibtoold` clients outside of llbuild.
+///
+/// `ibtool` and `actool` launch `ibtoold`, which outlives them and inherits their file descriptors.
+/// llbuild hands every task a control pipe (`LLBUILD_CONTROL_FD`) and waits for it to close, so when
+/// it runs these tools itself, the build hangs until the daemon exits. Subprocess only passes on
+/// the standard streams, which the daemon replaces.
+struct InterfaceBuilderTool: EmulatedTool {
+    let name: String
+
+    func execute(
+        commandLine: [String],
+        workingDirectory: String?,
+        environment: [String: String]
+    ) async throws -> EmulatedToolResult {
+        guard let tool = commandLine.first else { return .deferred }
+        return try await Subprocess.run(
+            tool.contains("/") ? .path(FilePath(tool)) : .name(tool),
+            arguments: Arguments(Array(commandLine.dropFirst())),
+            environment: Environment(environment.filter { !$0.key.hasPrefix("LLBUILD_") }),
+            workingDirectory: workingDirectory.map { FilePath($0) },
+            output: .data(limit: .max),
+            error: .data(limit: .max),
+        )
+        .emulatedToolResult
+    }
+}
+#endif
 
 private struct LSRegisterTool: EmulatedTool {
     var name: String { "lsregister" }
