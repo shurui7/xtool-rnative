@@ -1,0 +1,24 @@
+# Fork notes
+
+Branch `rnative`, based on xtool tag 2.0.0-beta.6.
+
+## Changes from upstream
+
+- **CocoaPods projects load.** Upstream rejects the `ATTRIBUTES = (Project, )` headers that CocoaPods writes.
+- **Ad-hoc signed Mac apps launch.** Ad-hoc signing no longer turns on the hardened runtime, which made the app crash when loading its own frameworks.
+- **Builds no longer hang on ibtool.** `ibtool` and `actool` run outside llbuild on macOS. Otherwise the `ibtoold` daemon keeps llbuild's control pipe open and the build never ends. Test: `InterfaceBuilderToolTests`.
+
+## Build and test
+
+    swift build --product xtool
+    swift test
+
+The binary is `.build/debug/xtool`. Do not run the tests inside `sandbox-exec`: SwiftPM needs its own sandbox, and five package tests fail without it.
+
+## Update from upstream
+
+    git fetch upstream
+    git merge upstream/pre/2.x
+    swift build --product xtool && swift test
+
+Then build a React Native app for Mac, iPhone and iPad from a copy of its project, because xtool writes `xtool.yml` and `xtool/` into the project folder. Drop a change above once upstream has its own fix.
