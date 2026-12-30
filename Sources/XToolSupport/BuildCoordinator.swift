@@ -77,6 +77,9 @@ public actor BuildCoordinator {
         overrides["CODE_SIGN_IDENTITY[__destination_platform=YES]"] = "-"
         #endif
         overrides["AD_HOC_CODE_SIGNING_ALLOWED"] = "YES"
+        // Ad-hoc signatures have no Team ID, so library validation (part of the hardened runtime)
+        // makes dyld reject every embedded framework, crashing macOS apps at launch.
+        overrides["ENABLE_HARDENED_RUNTIME[sdk=macosx*]"] = "NO"
         // when LINKER_DRIVER=swiftc, LC_BUILD_VERSION.sdk is not set correctly by default.
         // specifically, it invokes the clang linker-driver with `--sysroot ...` but Clang
         // only looks at `-isysroot` to determine the SDK version. this primarily affects

@@ -203,6 +203,44 @@ struct XcodePIFBuilderTests {
         #expect(decodedTarget.common.buildRules == target.common.buildRules)
     }
 
+    /// CocoaPods writes `ATTRIBUTES = (Project, )` for project-visibility headers.
+    @Test func readsExplicitProjectHeaderVisibility() throws {
+        var source = try fixtureProject().project
+        var app = source.targets[0].commonProperties
+        app.buildPhases.append(.headers(.init(objectID: nil, name: nil)))
+        source.targets[0] = .native(app)
+        func header(_ path: XCSchema.FilePath, isWeak: Bool) -> XCSchema.Reference {
+            .fileReference(.init(
+                objectID: nil, path: path, explicitFileType: nil, expectedSignature: nil,
+                textEncoding: nil, lineEnding: nil, includeInIndex: nil,
+                buildFiles: [.init(
+                    objectID: nil,
+                    buildPhase: .named(target: .init(targetName: "Probe"), kind: .headers, name: nil),
+                    properties: .init(
+                        platformFilters: [], additionalBuildFlags: nil, assetTags: [],
+                        attributes: .init(
+                            headerRole: .public, machInterfaceGeneration: nil, isWeak: isWeak, codeSignOnCopy: false,
+                            codeGeneration: .default, headerPreservation: .keep, decompress: false,
+                            codeGenerationVisibility: nil
+                        )
+                    )
+                )]
+            ))
+        }
+        source.topLevelReferences += [header("Plain.h", isWeak: false), header("Weak.h", isWeak: true)]
+        let pbxproj = try #require(String(data: source.pbxprojRepresentation(name: "App"), encoding: .utf8))
+        #expect(pbxproj.contains("Public"))
+
+        let parsed = try XCSchema.Project(
+            pbxprojRepresentation: Data(pbxproj.replacingOccurrences(of: "Public", with: "Project").utf8)
+        )
+        let attributes = parsed.topLevelReferences.suffix(2).compactMap { reference in
+            if case .fileReference(let file) = reference { file.buildFiles.first?.properties.attributes } else { nil }
+        }
+        #expect(attributes.map(\.headerRole) == [nil, nil])
+        #expect(attributes.map(\.isWeak) == [false, true])
+    }
+
     @Test func convertsLocalizedResourcesAndFilePathBases() throws {
         var source = try fixtureProject()
         var app = source.project.targets[0].commonProperties

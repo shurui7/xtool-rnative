@@ -12,7 +12,25 @@ extension XCSchema.Project {
 
     public init(pbxprojRepresentation data: Data) throws {
         let pbxproj = try PBXProj(data: data)
-        let xcprojData = try pbxproj.xcprojData()
+        let xcprojData = try pbxproj.normalizedXCProjData()
         try self.init(jsonRepresentation: xcprojData)
+    }
+}
+
+extension PBXProj {
+    /// Converts to the `.xcproj` representation, after dropping build file attributes that
+    /// restate a default and that `xcprojData()` would otherwise reject as unknown.
+    ///
+    /// CocoaPods marks project-visibility headers with an explicit `ATTRIBUTES = (Project, )`.
+    /// Xcode treats this the same as having no visibility attribute.
+    func normalizedXCProjData() throws -> Data {
+        for file in buildFiles {
+            guard case .array(let attributes) = file.settings?["ATTRIBUTES"],
+                  attributes.contains("Project") else { continue }
+            let remaining = attributes.filter { $0 != "Project" }
+            file.settings?["ATTRIBUTES"] = remaining.isEmpty ? nil : .array(remaining)
+            if file.settings?.isEmpty == true { file.settings = nil }
+        }
+        return try xcprojData()
     }
 }
