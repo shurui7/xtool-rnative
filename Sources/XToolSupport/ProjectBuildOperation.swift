@@ -20,8 +20,12 @@ struct ProjectBuildOperation {
 
         let operation = try await build.createBuildOperation()
         try await withTaskCancellationHandler {
+            var failures = BuildFailureReporter()
             for await event in try await operation.start() {
                 printEvent(event)
+                if !verbose, let failure = failures.handle(event) {
+                    d.out.print("\nerror: \(failure)")
+                }
             }
             await operation.waitForCompletion()
         } onCancel: {
@@ -99,7 +103,7 @@ fileprivate extension SwiftBuild.SwiftBuildMessage.DiagnosticInfo.Location {
                 if let column { description += ":\(column)" }
                 return description
             case .object(let identifier):
-                return "\(path):\(identifier)"
+                return identifier.isEmpty ? path : "\(path):\(identifier)"
             case .none:
                 return path
             }
