@@ -74,6 +74,9 @@ struct XcodeBuildDescriber {
         let projectIndex = try pif.workspace.projects.indices.first
             .orThrow(Console.Error("Xcode workspace contains no projects."))
         try pif.workspace.addUmbrellaTarget(toProjectAt: projectIndex)
+        #if os(Linux)
+        LinuxScriptPhases.adapt(&pif.workspace)
+        #endif
         return pif
     }
 }
