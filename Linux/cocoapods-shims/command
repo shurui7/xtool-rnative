@@ -1,0 +1,3 @@
+#!/bin/sh
+# macOS has `command` as a program, which React Native's Podfile scripts run directly.
+command "$@"

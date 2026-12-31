@@ -1,0 +1,12 @@
+#!/bin/sh
+# React Native's Podfile scripts ask which version of Xcode is installed. Answer with xtool's.
+if [ "$1" = "-version" ]; then
+  version=$(xtool-rnative xcode status | sed -n 's/^Version: //p')
+  [ -n "$version" ] || { echo "Install Xcode first: xtool-rnative xcode install" >&2; exit 1; }
+  echo "Xcode ${version%% *}"
+  build=${version#*\(}
+  echo "Build version ${build%\)}"
+  exit 0
+fi
+echo "xcodebuild isn't available on Linux: $*" >&2
+exit 1
