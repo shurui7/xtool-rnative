@@ -1,6 +1,8 @@
 import Dependencies
 import Foundation
 import Testing
+import XCLIUtils
+@testable import XToolSupport
 import XUtils
 
 #if os(Linux)
@@ -26,9 +28,25 @@ private let cacheDirectoryName = "sh.xtool"
 @Test func cacheDirectoryRespectsXTLTmpdir() {
     withDependencies {
         $0.systemDirectories.caches = URL(fileURLWithPath: "/caches")
-        $0.processEnvironment = ProcessEnvironment(variables: ["XTL_TMPDIR": "/tmpdir"])
+        $0.rawCommandEnvironment = ProcessEnvironment(variables: ["XTL_TMPDIR": "/tmpdir"])
     } operation: {
         #expect(d.cacheDirectory.path == "/tmpdir/sh.xtool")
+    }
+}
+
+@Test func relativeXTLTmpdirIsRejected() throws {
+    func validate(_ value: String?) throws {
+        try withDependencies {
+            $0.rawCommandEnvironment = ProcessEnvironment(variables: value.map { ["XTL_TMPDIR": $0] } ?? [:])
+        } operation: {
+            try XTool.validateEnvironment()
+        }
+    }
+    try validate(nil)
+    try validate("")
+    try validate("/tmpdir")
+    for relative in ["tmpdir", "./tmpdir", "~/tmpdir"] {
+        #expect(throws: Console.Error.self) { try validate(relative) }
     }
 }
 

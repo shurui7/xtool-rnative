@@ -1,6 +1,9 @@
+import XInputTracking
+import Dependencies
 import Foundation
 import XUtils
 import XPIF
+import XSwiftPM
 
 enum XToolProject {
     struct Base {
@@ -34,6 +37,10 @@ enum XToolProject {
     static func discover(start directory: URL) async throws -> XToolProject {
         // TODO: support running inside a child directory
         let configPath = directory.appendingPathComponent("xtool.yml")
+        // Record this before reading it. If it's invalid, fixing it should trigger a reload. And if it
+        // changes in the meantime, the project should look stale rather than up to date.
+        d.inputRecorder?.recordProbe(configPath.path)
+        d.inputRecorder?.recordContents(configPath.path)
         let hasSchema = FileManager.default.fileExists(atPath: configPath.path)
 
         let rootDirectory = configPath.deletingLastPathComponent()
@@ -62,37 +69,41 @@ enum XToolProject {
                 version: 1
                 """
             }
-            try Data((defaultSchema + "\n").utf8).write(to: configPath)
+            let data = Data((defaultSchema + "\n").utf8)
+            try data.write(to: configPath)
+            d.inputRecorder?.recordProbe(configPath.path, kind: .file)
+            d.inputRecorder?.recordContents(configPath.path, data: data)
         }
         return project
     }
 
     func tryEnsureLSPConfig(quiet: Bool = false) async {
-        await LSPConfig.tryEnsure(using: base.schema, quiet: quiet, currentDirectory: base.rootDirectory)
+        let schema = base.schema
+        await withDependencies {
+            $0.workingDirectory = base.rootDirectory
+        } operation: {
+            await LSPConfig.tryEnsure(using: schema, quiet: quiet)
+        }
     }
 
-    func describe(
-        configuration: BuildConfiguration,
-        triple: String,
-        scheme: String? = nil
-    ) async throws -> BuildDescription {
-        let scheme = scheme ?? base.schema.scheme
-        let pif: XPIF.Container
-        var targetSelection: BuildDescription.TargetSelection?
+    /// Loads the project from disk.
+    ///
+    /// To also record the files the project was loaded from, use ``ProjectLoader``.
+    func load() async throws -> ProjectSnapshot {
         switch self {
         case .swiftPM(let swiftPM):
-            guard scheme == nil else { throw Console.Error("Scheme selection requires an Xcode project or workspace.") }
-            pif = try await SwiftPMBuildDescriber(project: swiftPM).describe()
+            let dumped = try await SwiftPMBuildDescriber(project: swiftPM).describe()
+            var sources = SourceMetadata(headers: SourceMetadata.headers(in: dumped.container))
+            sources.merge(dumped.sources)
+            return ProjectSnapshot(project: self, basePIF: dumped.container, schemes: .unsupported, sources: sources)
         case .xcode(let xcode):
-            (pif, targetSelection) = try await XcodeBuildDescriber(project: xcode, scheme: scheme).describe()
+            let (pif, builder, sources) = try await XcodeBuildDescriber(project: xcode).describe()
+            return ProjectSnapshot(project: self, basePIF: pif, schemes: .xcode(builder.schemeResolver), sources: sources)
         }
-        return BuildDescription(
-            directory: base.rootDirectory,
-            basePIF: pif,
-            configuration: configuration,
-            triple: triple,
-            targetSelection: targetSelection,
-        )
+    }
+
+    static func derivedDataDirectory(projectDirectory: URL) -> URL {
+        projectDirectory.appending(path: "xtool/.xtool-tmp/DerivedData")
     }
 }
 
@@ -101,6 +112,7 @@ extension XToolProject.Base {
         if let path = schema.project {
             let directory = URL(fileURLWithPath: rootDirectory.path, isDirectory: true)
             let url = URL(fileURLWithPath: path, relativeTo: directory).standardizedFileURL
+            d.inputRecorder?.recordProbe(url.path)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw Console.Error("xtool.yml: Could not find project '\(path)'.")
             }
@@ -111,7 +123,13 @@ extension XToolProject.Base {
             }
         }
 
-        let contents = try FileManager.default.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: nil)
+        let listing = Result {
+            try FileManager.default.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: nil)
+        }
+        d.inputRecorder?.recordListing(
+            rootDirectory.path, filter: .projectContainers, entries: try? listing.get().map(\.lastPathComponent)
+        )
+        let contents = try listing.get()
 
         let workspaces = contents.filter { $0.pathExtension == "xcworkspace" }
         switch workspaces.count {
@@ -142,4 +160,16 @@ extension XToolProject.Base {
 
         throw Console.Error("Could not find Package.swift, an Xcode workspace, or an Xcode project in this directory.")
     }
+}
+
+/// Includes anything that could change which kind of project a directory contains.
+struct ProjectContainerFilter: ListingFilter {
+    func includes(_ name: String) -> Bool {
+        PackageManifestFilter().includes(name) || name.hasSuffix(".xcodeproj") || name.hasSuffix(".xcworkspace")
+    }
+}
+
+extension ListingFilter where Self == ProjectContainerFilter {
+    /// Anything that could change which kind of project a directory contains.
+    static var projectContainers: Self { Self() }
 }

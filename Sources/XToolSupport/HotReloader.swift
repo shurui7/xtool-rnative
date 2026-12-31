@@ -11,35 +11,37 @@ import XUtils
 /// Recompiles Swift files as they're edited and hands the results to xload,
 /// which interposes the new implementations into the running app.
 ///
-/// The app must be built with `BuildDescription.hotReloadable == true`.
+/// The app must be built with ``ConfiguredBuild/Parameters/hotReloadable`` set.
 actor HotReloader {
     private struct WatchedFile {
-        var source: BuildCoordinator.SourceFile
+        var source: ConfiguredBuild.Scoped.SourceFile
         var modificationDate: Date?
     }
 
-    private let coordinator: BuildCoordinator
+    private let build: ConfiguredBuild
+    private let scope: BuildScope
     private let xloadPath: String
     private let stagingDirectory: URL
     private let outputDirectory: URL
 
     /// Keyed by canonical path.
     private var files: [String: WatchedFile]
-    private var commands: [String: BuildCoordinator.RecompileCommand] = [:]
+    private var commands: [String: ConfiguredBuild.Scoped.RecompileCommand] = [:]
     /// The latest dylib for each file, keyed by canonical path.
     private var dylibs: [String: URL] = [:]
     private var counter = 0
 
-    init(coordinator: BuildCoordinator, xloadPath: String? = nil) async throws {
-        self.coordinator = coordinator
+    init(build: ConfiguredBuild, scope: BuildScope, xloadPath: String? = nil) async throws {
+        self.build = build
+        self.scope = scope
 
         self.xloadPath = if let xloadPath {
-            URL(filePath: xloadPath).absoluteURL.path
+            URL(filePath: xloadPath, relativeTo: d.workingDirectory).absoluteURL.path
         } else {
             try await Self.fetchXLoad(platform: "iphonesimulator").path
         }
 
-        let scratch = URL(filePath: "xtool/.xtool-tmp/HotReload").absoluteURL
+        let scratch = d.workingDirectory.appending(path: "xtool/.xtool-tmp/HotReload")
         try? FileManager.default.removeItem(at: scratch)
         stagingDirectory = scratch.appending(path: "Staging")
         outputDirectory = scratch.appending(path: "Products")
@@ -48,7 +50,7 @@ actor HotReloader {
         }
 
         var files: [String: WatchedFile] = [:]
-        for source in try await coordinator.sourceFiles() where source.language == .swift {
+        for source in try await build.withScope(scope, { try await $0.sourceFiles() }) where source.language == .swift {
             // if a file belongs to multiple targets, arbitrarily pick the first
             guard let path = Self.canonicalPath(source.path), files[path] == nil else { continue }
             files[path] = WatchedFile(source: source, modificationDate: Self.modificationDate(path))
@@ -68,7 +70,7 @@ actor HotReloader {
     /// Watches for changes until cancelled.
     func watch() async throws {
         // TODO: handle files being added or removed
-        let events = try await d.fileSystemMonitor.watch(FilePath(FileManager.default.currentDirectoryPath))
+        let events = try await d.fileSystemMonitor.watch(FilePath(d.workingDirectory.path))
         d.out.print("Watching for changes...")
         for await event in events {
             guard let path = Self.canonicalPath(event.file.string), let file = files[path] else { continue }
@@ -87,7 +89,7 @@ actor HotReloader {
         }
     }
 
-    private func reload(path: String, source: BuildCoordinator.SourceFile) async throws {
+    private func reload(path: String, source: ConfiguredBuild.Scoped.SourceFile) async throws {
         counter += 1
 
         let url = URL(filePath: path)
@@ -95,32 +97,37 @@ actor HotReloader {
         let start = ContinuousClock.now
 
         let command = try await recompileCommand(path: path, source: source)
-        try await Subprocess.run(
-            .path(FilePath(command.commandLine[0])),
-            arguments: Arguments(Array(command.commandLine.dropFirst())),
-            output: .xtoolOutput(),
-            error: .xtoolError(),
-        )
-        .checkSuccess()
+        try await withXToolOutput { output, error in
+            try await Subprocess.run(
+                .path(FilePath(command.commandLine[0])),
+                arguments: Arguments(Array(command.commandLine.dropFirst())),
+                output: output,
+                error: error,
+            )
+            .checkSuccess()
+        }
         try MachOSymbolExporter.exportHiddenSwiftSymbols(in: URL(filePath: command.objectFile))
 
         let dylibName = "lib\(url.deletingPathExtension().lastPathComponent).\(counter).dylib"
         let stagedDylib = stagingDirectory.appending(path: dylibName)
-        try await Subprocess.run(
-            .path(swiftc(for: source)),
-            arguments: [
-                command.objectFile,
-                "-emit-library",
-                "-sdk", command.sdk,
-                "-target", command.target,
-                // resolve references to the rest of the app at load time
-                "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup",
-                "-o", stagedDylib.path,
-            ],
-            output: .xtoolOutput(),
-            error: .xtoolError(),
-        )
-        .checkSuccess()
+        let swiftc = try await swiftc(for: source)
+        try await withXToolOutput { output, error in
+            try await Subprocess.run(
+                .path(swiftc),
+                arguments: [
+                    command.objectFile,
+                    "-emit-library",
+                    "-sdk", command.sdk,
+                    "-target", command.target,
+                    // resolve references to the rest of the app at load time
+                    "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup",
+                    "-o", stagedDylib.path,
+                ],
+                output: output,
+                error: error,
+            )
+            .checkSuccess()
+        }
 
         let elapsed = (ContinuousClock.now - start)
             .formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))
@@ -138,15 +145,15 @@ actor HotReloader {
 
     private func recompileCommand(
         path: String,
-        source: BuildCoordinator.SourceFile
-    ) async throws -> BuildCoordinator.RecompileCommand {
+        source: ConfiguredBuild.Scoped.SourceFile
+    ) async throws -> ConfiguredBuild.Scoped.RecompileCommand {
         if let cached = commands[path] { return cached }
-        let command = try await coordinator.recompileCommand(for: source)
+        let command = try await build.withScope(scope) { try await $0.recompileCommand(for: source) }
         commands[path] = command
         return command
     }
 
-    private func swiftc(for source: BuildCoordinator.SourceFile) async throws -> FilePath {
+    private func swiftc(for source: ConfiguredBuild.Scoped.SourceFile) async throws -> FilePath {
         if let toolchain = source.toolchain {
             let swiftc = FilePath(toolchain).appending("usr/bin/swiftc")
             if FileManager.default.isExecutableFile(atPath: swiftc.string) { return swiftc }

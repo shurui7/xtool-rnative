@@ -5,16 +5,17 @@ import SwiftBuild
 import Foundation
 import Dependencies
 
-actor BuildSessionManager {
-    let service: SWBBuildService
-    let session: SWBBuildServiceSession
+/// A Swift Build session, on the process's shared service (see ``SwiftBuildServiceProvider``).
+///
+/// This knows nothing about xtool projects; see ``ConfiguredBuild`` for that.
+actor SwiftBuildSession {
+    nonisolated let session: SWBBuildServiceSession
+    private let serviceProvider: SwiftBuildServiceProvider
 
     #if !os(macOS)
     nonisolated let darwinToolchain: DarwinToolchain
     nonisolated let xcode: XcodeInstallation
     #endif
-
-    private let planningDelegate = PlanningOperationDelegate()
 
     private var hasCalledClose = false
 
@@ -26,21 +27,21 @@ actor BuildSessionManager {
         and then install it with
           xtool xcode install <path to Xcode.xip or Xcode.app>
         """))
-        let toolsetPath = darwinToolchain.binDirectory.path
-        // swb looks here for tools first...
-        setenv("__XCODE_BUILT_PRODUCTS_DIR_PATHS", toolsetPath, 1)
-        // ...but also provide PATH as a fallback for nested tool invocations
-        setenv("PATH", "\(toolsetPath):\(ProcessInfo.processInfo.environment["PATH"] ?? "")", 1)
-        setenv("XCODE_EXTRA_PLATFORM_FOLDERS", xcode.platformsDirectory.path, 1)
-        if let executablePath = Bundle.main.executablePath {
-            setenv("XTL_LOOPBACK_PATH", executablePath, 1)
-        }
+        DarwinBuildEnvironment.apply(toolchain: darwinToolchain, xcode: xcode)
         #endif
 
-        self.service = try await SWBBuildService(
-            connectionMode: .xtool,
-        )
+        @Dependency(\.swiftBuildServiceProvider) var serviceProvider
+        self.serviceProvider = serviceProvider
+        let service = try await serviceProvider.acquire()
+        do {
+            self.session = try await Self.createSession(service: service)
+        } catch {
+            await serviceProvider.release()
+            throw error
+        }
+    }
 
+    private static func createSession(service: SWBBuildService) async throws -> SWBBuildServiceSession {
         Signposter.track("Creating build session")
 
         #if os(macOS)
@@ -69,7 +70,7 @@ actor BuildSessionManager {
                 d.out.print(diagnostic)
             }
         }
-        self.session = try result.get()
+        return try result.get()
     }
 
     /// Must call this before deinit. Idempotent.
@@ -83,10 +84,11 @@ actor BuildSessionManager {
             d.out.print("Error closing build session: \(error)")
         }
 
-        await service.close()
+        await serviceProvider.release()
     }
 
-    func sendPIF(_ container: XPIF.Container) async throws {
+    /// Replaces the session's workspace with `container`.
+    func load(pif container: XPIF.Container) async throws {
         let serialized = try container.data()
         let propertyList = try JSONSerialization.jsonObject(with: serialized, options: [])
 
@@ -105,8 +107,11 @@ actor BuildSessionManager {
         )
     }
 
+    // Delegates are created per operation, so that they use the dependencies of the operation's
+    // caller rather than those of whoever created the session.
+
     func createBuildOperation(request: SWBBuildRequest) async throws -> SWBBuildOperation {
-        try await session.createBuildOperation(request: request, delegate: planningDelegate)
+        try await session.createBuildOperation(request: request, delegate: PlanningOperationDelegate())
     }
 
     /// Plans (but doesn't run) a build. The caller is responsible for releasing the
@@ -114,7 +119,7 @@ actor BuildSessionManager {
     func createRetainedBuildDescriptionOperation(request: SWBBuildRequest) async throws -> SWBBuildOperation {
         try await session.createBuildOperationForBuildDescriptionOnly(
             request: request,
-            delegate: planningDelegate,
+            delegate: PlanningOperationDelegate(),
             retainBuildDescription: true,
         )
     }
@@ -130,7 +135,7 @@ actor BuildSessionManager {
             targetID: targetID,
             sourceFile: sourceFile,
             thunkVariantSuffix: thunkVariantSuffix,
-            delegate: planningDelegate,
+            delegate: PlanningOperationDelegate(),
         )
     }
 }
@@ -212,11 +217,15 @@ private final class PlanningOperationDelegate: SWBPlanningOperationDelegate, SWB
         workingDirectory: String?,
         environment: [String: String]
     ) async throws -> SWBExternalToolResult {
-        return try await d.emulatedTools.execute(
-            commandLine: commandLine,
-            workingDirectory: workingDirectory,
-            environment: environment,
-        ).swb
+        try await withDependencies {
+            if let workingDirectory {
+                $0.workingDirectory = URL(filePath: workingDirectory, directoryHint: .isDirectory)
+            }
+            // the tool's own invocation, not the command that started the build
+            $0.rawCommandEnvironment = ProcessEnvironment(variables: environment)
+        } operation: {
+            try await d.emulatedTools.execute(commandLine: commandLine)
+        }.swb
     }
 }
 

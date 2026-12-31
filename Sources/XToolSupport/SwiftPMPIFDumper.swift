@@ -4,19 +4,26 @@ import XUtils
 import XSwiftPM
 import Dependencies
 
+/// A package graph's PIF, along with information the PIF doesn't capture.
+struct DumpedPIF: Sendable {
+    var container: XPIF.Container
+    var sources: SourceMetadata
+}
+
 /// Uses libSwiftPM to resolve a package graph and generate its PIF.
 struct SwiftPMPIFDumper: DependencyKey, Sendable {
     static var liveValue: Self { Self() }
     static var testValue: Self { liveValue }
 
     var disableManifestSandbox = false
+    var sourcePackagesDirectory: URL?
 
     // NB: in the returned PIFs, host tool paths contain a placeholder; see `relocatingPluginTools(hostSuffix:)`.
 
-    func dump(packagePath: URL) async throws -> XPIF.Container {
+    func dump(packagePath: URL) async throws -> DumpedPIF {
         let pif = try await generator().generatePIF(packagePath: packagePath)
         Signposter.track("Dumped PIF")
-        return try XPIF.Container(data: pif)
+        return try DumpedPIF(pif)
     }
 
     /// Dumps the PIF for a graph of `dependencies` without a root package.
@@ -28,7 +35,7 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
         resolvedFile: URL,
         configurationDirectory: URL,
         xcode: XcodePackageIntegration
-    ) async throws -> XPIF.Container {
+    ) async throws -> DumpedPIF {
         let pif = try await generator().generatePIF(
             dependencies: dependencies,
             scratchDirectory: scratchDirectory,
@@ -37,13 +44,27 @@ struct SwiftPMPIFDumper: DependencyKey, Sendable {
             xcode: xcode
         )
         Signposter.track("Dumped PIF")
-        return try XPIF.Container(data: pif)
+        return try DumpedPIF(pif)
     }
 
     private func generator() async throws -> SwiftPMPIFGenerator {
-        SwiftPMPIFGenerator(
+        #if !os(macOS)
+        // SwiftPM copies the environment's PATH into plugin commands
+        DarwinBuildEnvironment.applyIfInstalled()
+        #endif
+        return SwiftPMPIFGenerator(
             swiftTool: URL(filePath: try await d.toolchain.swiftTool.string),
             disableSandbox: disableManifestSandbox
+        )
+    }
+}
+
+extension DumpedPIF {
+    fileprivate init(_ generated: GeneratedPIF) throws {
+        container = try XPIF.Container(data: generated.pif)
+        sources = SourceMetadata(
+            headers: generated.headers.mapValues { Set($0.map { URL(filePath: $0) }) },
+            doccCatalogs: generated.doccCatalogs.mapValues { Set($0.map { URL(filePath: $0) }) }
         )
     }
 }

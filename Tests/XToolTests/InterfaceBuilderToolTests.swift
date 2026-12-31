@@ -1,7 +1,9 @@
 #if os(macOS)
+import Dependencies
 import Foundation
 import Testing
 import XCLIUtils
+import XUtils
 @testable import XToolSupport
 
 struct InterfaceBuilderToolTests {
@@ -26,11 +28,15 @@ struct InterfaceBuilderToolTests {
         try #require(pipe(&descriptors) == 0)
         defer { close(descriptors[0]) }
 
-        let result = try await InterfaceBuilderTool(name: "ibtool").execute(
-            commandLine: [tool.path, "argument"],
-            workingDirectory: directory.path,
-            environment: ["PATH": "/usr/bin:/bin", "LLBUILD_CONTROL_FD": "\(descriptors[1])", "KEPT": "kept"]
-        )
+        let environment = [
+            "PATH": "/usr/bin:/bin", "LLBUILD_CONTROL_FD": "\(descriptors[1])", "KEPT": "kept",
+        ]
+        let result = try await withDependencies {
+            $0.workingDirectory = directory
+            $0.rawCommandEnvironment = ProcessEnvironment(variables: environment)
+        } operation: {
+            try await InterfaceBuilderTool(name: "ibtool").execute(commandLine: [tool.path, "argument"])
+        }
         close(descriptors[1])
 
         guard case let .result(.exit(code), stdout, stderr) = result else {

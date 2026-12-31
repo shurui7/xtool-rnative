@@ -45,17 +45,16 @@ extension EmulatedTools: DependencyKey {
 struct InterfaceBuilderTool: EmulatedTool {
     let name: String
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         guard let tool = commandLine.first else { return .deferred }
+        let environment = ProcessEnvironment(
+            variables: d.rawCommandEnvironment.variables().filter { !$0.key.hasPrefix("LLBUILD_") }
+        )
         return try await Subprocess.run(
             tool.contains("/") ? .path(FilePath(tool)) : .name(tool),
             arguments: Arguments(Array(commandLine.dropFirst())),
-            environment: Environment(environment.filter { !$0.key.hasPrefix("LLBUILD_") }),
-            workingDirectory: workingDirectory.map { FilePath($0) },
+            environment: environment.subprocessEnvironment,
+            workingDirectory: d.workingDirectory.filePath,
             output: .data(limit: .max),
             error: .data(limit: .max),
         )
@@ -67,11 +66,7 @@ struct InterfaceBuilderTool: EmulatedTool {
 private struct LSRegisterTool: EmulatedTool {
     var name: String { "lsregister" }
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         .result(status: .exit(0), stdout: Data(), stderr: Data())
     }
 }
@@ -79,11 +74,7 @@ private struct LSRegisterTool: EmulatedTool {
 private struct EmbeddedBinaryValidationTool: EmulatedTool {
     var name: String { "embeddedBinaryValidationUtility" }
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         .result(status: .exit(0), stdout: Data(), stderr: Data())
     }
 }
@@ -104,11 +95,7 @@ private struct ObjcopyTool: EmulatedTool {
     let mode: Mode
     var name: String { mode.name }
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         let remaining = commandLine.dropFirst().filter { $0 != "-no_atom_info" }
         return try await Subprocess.run(
             .name("llvm-objcopy"),
@@ -116,8 +103,8 @@ private struct ObjcopyTool: EmulatedTool {
                 executablePathOverride: name,
                 remainingValues: remaining,
             ),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
+            environment: d.rawCommandEnvironment.subprocessEnvironment,
+            workingDirectory: d.workingDirectory.filePath,
             output: .data(limit: .max),
             error: .data(limit: .max),
         )
@@ -128,11 +115,7 @@ private struct ObjcopyTool: EmulatedTool {
 private struct ChmodTool: EmulatedTool {
     var name: String { "chmod" }
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         var remaining = Array(commandLine.dropFirst())
         // SetAttributesSpec conditions the -H flag on whether the target is Darwin, rather
         // than whether the host is Darwin
@@ -142,8 +125,8 @@ private struct ChmodTool: EmulatedTool {
         return try await Subprocess.run(
             .name("chmod"),
             arguments: Arguments(remaining),
-            environment: Environment(environment),
-            workingDirectory: workingDirectory.map { FilePath($0) },
+            environment: d.rawCommandEnvironment.subprocessEnvironment,
+            workingDirectory: d.workingDirectory.filePath,
             output: .data(limit: .max),
             error: .data(limit: .max),
         )
@@ -154,31 +137,17 @@ private struct ChmodTool: EmulatedTool {
 private struct MetalTool: EmulatedTool {
     var name: String { "metal" }
 
-    func execute(
-        commandLine: [String],
-        workingDirectory: String?,
-        environment: [String: String]
-    ) async throws -> EmulatedToolResult {
+    func execute(commandLine: [String]) async throws -> EmulatedToolResult {
         try await Subprocess.run(
             MetalToolchainManager.shared.metalCommand(
                 Array(commandLine.dropFirst()),
-                environment: Environment(environment),
-                workingDirectory: workingDirectory.map { FilePath($0) },
+                environment: d.rawCommandEnvironment.subprocessEnvironment,
+                workingDirectory: d.workingDirectory.filePath,
             ),
             output: .data(limit: .max),
             error: .data(limit: .max),
         )
         .emulatedToolResult
-    }
-}
-
-extension Environment {
-    init(_ dictionary: [String: String]) {
-        self = .custom([]).updating(
-            Dictionary(uniqueKeysWithValues: dictionary.map {
-                (Environment.Key(stringLiteral: $0.key), $0.value)
-            })
-        )
     }
 }
 

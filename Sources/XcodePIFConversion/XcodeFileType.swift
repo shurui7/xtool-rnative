@@ -1,8 +1,11 @@
 // swiftlint:disable file_length
 
+import Dependencies
+import XInputTracking
 import Foundation
 import XcodeProjects
 import XPIF
+import XUtils
 
 /// An Xcode file type (e.g. `sourcecode.swift`), along with everything xtool knows about how Xcode treats it.
 ///
@@ -139,6 +142,8 @@ extension XcodeFileType {
     /// when cross-compiling, or not-yet-built products) are typed by name alone.
     static func forItem(at url: URL?, named name: String) -> XcodeFileType? {
         var directory = ObjCBool(false)
+        @Dependency(\.inputRecorder) var inputRecorder
+        if let url { inputRecorder?.recordProbe(url.path) }
         guard let url, FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) else {
             return forFile(named: name) ?? forDirectory(named: name)
         }
@@ -170,7 +175,7 @@ extension XcodeFileType {
 
 // MARK: - Known Types
 
-@CollectXcodeFileTypes
+@CollectStatics(keepSorted: true)
 extension XcodeFileType {
     // MARK: - archive
     static let archive = XcodeFileType(

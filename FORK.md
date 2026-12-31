@@ -1,6 +1,6 @@
 # Fork notes
 
-Branch `rnative`, based on xtool tag 2.0.0-beta.6.
+Branch `rnative`, based on upstream `pre/2.x` at 52a6a2b (after tag 2.0.0-beta.6).
 
 ## Changes from upstream
 
