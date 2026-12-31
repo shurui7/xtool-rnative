@@ -16,14 +16,14 @@ setup() {
 }
 
 @test "components are installed" {
-    run xtool xcode status
+    run xtool-rnative xcode status
     assert_output --partial "Source: component (symlink to"
-    run xtool darwin-toolchain status
+    run xtool-rnative darwin-toolchain status
     assert_output --partial "up to date"
 }
 
 @test "XTL_XCODE_APP can stand in for the xcode component" {
     export XTL_XCODE_APP="$XTL_TEST_XCODE_APP"
-    run xtool xcode status
+    run xtool-rnative xcode status
     assert_output --partial "Source: XTL_XCODE_APP"
 }
