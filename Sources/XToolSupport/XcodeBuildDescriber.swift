@@ -76,6 +76,15 @@ struct XcodeBuildDescriber {
         try pif.workspace.addUmbrellaTarget(toProjectAt: projectIndex)
         #if os(Linux)
         LinuxScriptPhases.adapt(&pif.workspace)
+        LinuxPathCase.correctPathSettings(in: &pif.workspace)
+        let files = LinuxProjectFiles(workspace: pif.workspace)
+        let directory = project.base.rootDirectory.appending(path: "xtool/.xtool-tmp/Linux")
+        try LinuxHeaderOverlays.add(to: &pif.workspace, files: files, directory: directory)
+        if let xcode = try XcodeInstallation.selected() {
+            try LinuxFrameworkAliases.add(
+                to: &pif.workspace, files: files, directory: directory, platformsDirectory: xcode.platformsDirectory
+            )
+        }
         #endif
         return pif
     }

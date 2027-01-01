@@ -28,6 +28,21 @@ extension ConfiguredBuild {
         return request
     }
 
+    #if !os(macOS)
+    /// Settings that let projects made for macOS, such as React Native's, build with open-source tools.
+    private static func linuxProjectSettings() -> [String: String] {
+        var settings: [String: String] = [:]
+        // Open-source clang warns about flags that swift-build passes to every file, such as
+        // -fmodules-cache-path for C++. That hides real problems, and fails targets that use -Werror.
+        settings["WARNING_CFLAGS"] = "$(inherited) -Wno-unused-command-line-argument $(\(LinuxHeaderOverlays.cFlagsSetting))"
+        settings["OTHER_CPLUSPLUSFLAGS"] = "$(inherited) $(\(LinuxHeaderOverlays.cxxFlagsSetting))"
+        settings[LinuxScriptPhases.nodeDirectorySetting] = LinuxScriptPhases.nodeDirectory(
+            path: d.rawCommandEnvironment.variables()["PATH"] ?? ""
+        )
+        return settings
+    }
+    #endif
+
     /// The request for a build with `parameters` and `scope`'s configuration and triple.
     ///
     /// - Parameters:
@@ -136,6 +151,8 @@ extension ConfiguredBuild {
         overrides["GENERATE_TEXT_BASED_STUBS"] = "NO"
         overrides["GENERATE_INTERMEDIATE_TEXT_BASED_STUBS"] = "NO"
         overrides["SUPPORTS_TEXT_BASED_API"] = "NO"
+        overrides.merge(linuxProjectSettings()) { $1 }
+        targetLinkerFlags += " $(\(LinuxFrameworkAliases.linkerFlagsSetting))"
         // equivalent of our SwiftPM-era `toolset.json` config
         let toolchain = session.darwinToolchain
         let bin = toolchain.binDirectory.path

@@ -75,6 +75,75 @@ struct LinuxScriptPhasesTests {
 
         """)
     }
+
+    #if arch(x86_64)
+    @Test(arguments: [
+        // react-native-macos doesn't come with compilers, so this has to find the one in react-native.
+        ("0.81.6", "node_modules", "react-native/sdks/hermesc/linux64-bin/hermesc"),
+        // In a monorepo, npm can install the two in different folders.
+        ("0.81.6", "apps/desktop/node_modules", "react-native/sdks/hermesc/linux64-bin/hermesc"),
+        // Bytecode from another version would crash the app at launch.
+        ("0.80.0", "node_modules", ""),
+    ])
+    func findsHermesCompilerForOlderReactNative(engine: String, macOSModules: String, expected: String) async throws {
+        let directory = try TemporaryDirectory(name: "LinuxScriptPhasesTests")
+        let modules = directory.url.appending(path: "node_modules")
+        try write("", to: modules.appending(path: "react-native/sdks/hermesc/linux64-bin/hermesc"))
+        try write("{\n  \"version\": \"0.81.6\",\n}\n", to: modules.appending(path: "react-native/package.json"))
+        let reactNativeMacOS = directory.url.appending(path: "\(macOSModules)/react-native-macos")
+        try write("{\n  \"version\": \"0.81.13\",\n}\n", to: reactNativeMacOS.appending(path: "package.json"))
+        let pods = directory.url.appending(path: "Pods")
+        try write("", to: pods.appending(path: "hermes-engine/destroot/bin/hermesc"))
+        try write("""
+        PODS:
+          - hermes-engine (\(engine)):
+            - hermes-engine/Pre-built (= \(engine))
+        DEPENDENCIES:
+          - hermes-engine (from `../hermes-engine.podspec`)
+
+        """, to: pods.appending(path: "Manifest.lock"))
+        let output = try await run(#"[[ -z "${HERMES_CLI_PATH:-}" ]] || realpath "$HERMES_CLI_PATH""#, environment: [
+            "PATH": "/usr/bin:/bin", "PODS_ROOT": pods.path,
+            "REACT_NATIVE_PATH": reactNativeMacOS.path,
+        ])
+        let found = output.standardOutput?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        #expect(found == (expected.isEmpty ? "" : modules.appending(path: expected).resolvingSymlinksInPath().path))
+        #expect(output.standardError?.contains("Set HERMES_CLI_PATH") == expected.isEmpty)
+    }
+    #endif
+
+    @Test func usesNodeFromTheUsersPath() async throws {
+        let directory = try TemporaryDirectory(name: "LinuxScriptPhasesTests")
+        let node = directory.url.appending(path: "node/bin")
+        try write("", to: node.appending(path: "node"))
+        #expect(LinuxScriptPhases.nodeDirectory(path: "bin:/nonexistent:\(node.path):/usr/bin") == node.path)
+        #expect(LinuxScriptPhases.nodeDirectory(path: "/nonexistent") == nil)
+        let output = try await run(#"echo "$PATH""#, environment: [
+            "PATH": "/toolchain:/usr/bin:/bin", LinuxScriptPhases.nodeDirectorySetting: node.path,
+        ])
+        #expect(output.standardOutput == "/toolchain:\(node.path):/usr/bin:/bin\n")
+    }
+
+    private func write(_ contents: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contents.utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
+    private func run(
+        _ contents: String, environment: [String: String]
+    ) async throws -> (standardOutput: String?, standardError: String?) {
+        let script = try adapt(contents)
+        let result = try await Subprocess.run(
+            .path(FilePath(script.shellPath)),
+            arguments: ["-c", script.scriptContents],
+            environment: .custom(Dictionary(uniqueKeysWithValues: environment.map { (.init(stringLiteral: $0.key), $0.value) })),
+            output: .string(limit: .max),
+            error: .string(limit: .max)
+        )
+        #expect(result.terminationStatus.isSuccess, "\(result.standardError)")
+        return (result.standardOutput, result.standardError)
+    }
     #endif
 
     private func adapt(_ contents: String, shell: String = "/bin/sh") throws -> XPIF.ShellScriptBuildPhase {
