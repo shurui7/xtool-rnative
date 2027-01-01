@@ -1,3 +1,4 @@
+import SwiftBuild
 import Testing
 @testable import XToolSupport
 
@@ -24,7 +25,7 @@ struct BuildFailureReporterTests {
         // The compiler's error was already shown as a diagnostic.
         reporter.started(2, description: "Compile")
         reporter.received("main.c:1:1: error: oops", from: 2)
-        reporter.reportedError(2)
+        reporter.reportedError(2, at: .path("main.c", fileLocation: .textual(line: 1, column: 1)))
         let diagnosed = reporter.completed(2, failed: true)
         #expect(diagnosed == nil)
     }
@@ -45,5 +46,19 @@ struct BuildFailureReporterTests {
         reporter.started(1, description: "Script")
         let report = reporter.completed(1, failed: true)
         #expect(report == "Script failed")
+    }
+
+    @Test func namesTheFileWhenTheErrorHasNoLocation() {
+        var reporter = BuildFailureReporter()
+        for id in [1, 2] {
+            reporter.started(id, description: "Compile \(id).cpp")
+            reporter.received("clang: error: oops", from: id)
+        }
+        reporter.reportedError(1, at: .unknown)
+        reporter.reportedError(2, at: .path("2.cpp", fileLocation: .textual(line: 1, column: 1)))
+        let unlocated = reporter.completed(1, failed: true)
+        #expect(unlocated == "Compile 1.cpp failed:\nclang: error: oops")
+        let located = reporter.completed(2, failed: true)
+        #expect(located == nil)
     }
 }

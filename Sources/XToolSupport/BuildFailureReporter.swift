@@ -2,7 +2,7 @@ import SwiftBuild
 
 /// Collects the output of build tasks, to explain failures that have no diagnostics.
 ///
-/// Compilers report errors as diagnostics, which are always shown. Other tasks, such as "Run Script"
+/// Compilers report errors in code as diagnostics, which are always shown. Other tasks, such as "Run Script"
 /// phases, often only write to their output, so without this the build would fail for no visible reason.
 struct BuildFailureReporter {
     /// How much of a failed task's output to show. The error is usually at the end.
@@ -21,7 +21,7 @@ struct BuildFailureReporter {
             received(output.data, from: output.taskID)
         case .diagnostic(let diagnostic) where diagnostic.kind == .error:
             switch diagnostic.locationContext {
-            case .task(let id, _), .globalTask(let id): reportedError(id)
+            case .task(let id, _), .globalTask(let id): reportedError(id, at: diagnostic.location)
             case .target, .global: break
             }
         case .taskComplete(let task):
@@ -40,7 +40,9 @@ struct BuildFailureReporter {
         outputs[id, default: ""] += output
     }
 
-    mutating func reportedError(_ id: Int) {
+    mutating func reportedError(_ id: Int, at location: SwiftBuildMessage.DiagnosticInfo.Location) {
+        // An error without a location, such as clang rejecting a flag, doesn't say which file failed.
+        if case .unknown = location { return }
         diagnosed.insert(id)
     }
 
