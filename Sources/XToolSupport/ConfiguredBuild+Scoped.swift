@@ -56,8 +56,9 @@ extension ConfiguredBuild {
             )
         }
 
-        func createBuildOperation() async throws -> SWBBuildOperation {
-            let request = buildRequest()
+        func createBuildOperation(jobs: UInt32? = nil) async throws -> SWBBuildOperation {
+            var request = buildRequest()
+            request.schedulerLaneWidthOverride = jobs
             return try await withParameterDependencies {
                 try await swiftBuildSession.createBuildOperation(request: request)
             }

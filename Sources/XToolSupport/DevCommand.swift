@@ -34,7 +34,19 @@ struct PackOperation {
             completion: .directory
         ) var sourcePackagesPath: String?
 
+        @Option(
+            name: .shortAndLong,
+            help: ArgumentHelp(
+                "How many build tasks to run at once",
+                discussion: "Defaults to the number of CPU threads. Lower this if builds run out of memory."
+            )
+        ) var jobs: UInt32?
+
         init() {}
+
+        func validate() throws {
+            if jobs == 0 { throw ValidationError("--jobs must be at least 1") }
+        }
 
         // this is load bearing: synthesized init doesn't work with ArgumentParser
         init(
@@ -43,12 +55,14 @@ struct PackOperation {
             scheme: String? = nil,
             disableSandbox: Bool = false,
             sourcePackagesPath: String? = nil,
+            jobs: UInt32? = nil,
         ) {
             self.configuration = configuration
             self.verbose = verbose
             self.scheme = scheme
             self.disableSandbox = disableSandbox
             self.sourcePackagesPath = sourcePackagesPath
+            self.jobs = jobs
         }
 
         var targets: BuildScope.Targets {
@@ -120,10 +134,10 @@ struct PackOperation {
         exclusively body: (ProjectBuildResult) async throws -> R
     ) async throws -> R {
         @Dependency(\.projectStore) var projectStore
-        let (scope, verbose) = (scope, buildOptions.verbose)
+        let (scope, verbose, jobs) = (scope, buildOptions.verbose, buildOptions.jobs)
         return try await projectStore.withExclusiveBuild(directory: project.directory) {
             let result = try await project.build.withScope(scope) { scoped in
-                try await ProjectBuildOperation(build: scoped, verbose: verbose).run()
+                try await ProjectBuildOperation(build: scoped, verbose: verbose, jobs: jobs).run()
             }
             return try await body(result)
         }

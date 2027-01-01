@@ -11,6 +11,8 @@ struct ProjectBuildResult: Sendable {
 struct ProjectBuildOperation {
     let build: ConfiguredBuild.Scoped
     let verbose: Bool
+    /// The most tasks to run at once, or `nil` for one per CPU thread.
+    var jobs: UInt32?
 
     func run() async throws -> ProjectBuildResult {
         let application = try await build.application()
@@ -18,7 +20,7 @@ struct ProjectBuildOperation {
 
         Signposter.track("Starting build")
 
-        let operation = try await build.createBuildOperation()
+        let operation = try await build.createBuildOperation(jobs: jobs)
         try await withTaskCancellationHandler {
             var failures = BuildFailureReporter()
             for await event in try await operation.start() {
