@@ -1,5 +1,5 @@
 {
-  "originHash" : "e8a7ff8b38f90212dda2cdb8128b36004306a786b8d8c16bd87731e001b0be18",
+  "originHash" : "11b16fa8318465e9001f25ac5378f37c4710825275c6e5cbd719f4dfc07c5568",
   "pins" : [
     {
       "identity" : "aexml",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/xtool-org/AssetKit",
       "state" : {
-        "revision" : "9947a90b8e99b6459e85503230408dfbcd7b8d46",
-        "version" : "1.2.0"
+        "revision" : "4616522e7445448792ff46628513c985bcc841c6",
+        "version" : "1.4.0"
       }
     },
     {
@@ -142,7 +142,7 @@
       "location" : "https://github.com/xtool-org/swift-build",
       "state" : {
         "branch" : "release/6.4.x",
-        "revision" : "dec355f118e1f66b5a42a837d5fca5b946b38f68"
+        "revision" : "a4d3d927bbc786dfb7ffe2fb55f7cf2c3f8a0503"
       }
     },
     {
@@ -286,7 +286,7 @@
       "location" : "https://github.com/xtool-org/swift-llbuild.git",
       "state" : {
         "branch" : "release/6.4.x",
-        "revision" : "cb8b25e399e8f2fa82c5894736def23bea5dceb3"
+        "revision" : "db2c17440c8d11c70b9ed7cb3d02c8bb1952725c"
       }
     },
     {
@@ -404,15 +404,6 @@
       "state" : {
         "revision" : "f4a0a2149fe46789dfea35794911dee7b086aff2",
         "version" : "4.5.3"
-      }
-    },
-    {
-      "identity" : "swift-rcodesign",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/xtool-org/swift-rcodesign",
-      "state" : {
-        "revision" : "08650ab9d3bf95a0c585581b8bd63eb7b8315264",
-        "version" : "0.2.0"
       }
     },
     {
@@ -539,6 +530,15 @@
       "state" : {
         "revision" : "154d7213c12e3f21d50793f50ec7bfb89cfd3918",
         "version" : "1.5.1"
+      }
+    },
+    {
+      "identity" : "xtool-rs-libs",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/xtool-org/xtool-rs-libs",
+      "state" : {
+        "revision" : "8132e8a6dcd7d9989d97072a3d02e1acd0852db2",
+        "version" : "0.3.0"
       }
     },
     {
