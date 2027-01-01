@@ -1,6 +1,6 @@
 # Building React Native apps on Linux
 
-This was tested with React Native 0.89.1, CocoaPods 1.17.0 and Xcode 27.1 on Ubuntu 26.04 (x86_64). The app was built, but not run on a device.
+This was tested with React Native 0.89.1 and 0.81.6 (iOS), react-native-macos 0.81.9 and 0.81.13, CocoaPods 1.17.0 and Xcode 27.1 on Ubuntu 26.04 (x86_64). The apps were built, but not run on a device or a Mac.
 
 ## Set up
 
@@ -21,7 +21,7 @@ xtool-rnative xcode install path/to/Xcode.xip
 
 1. **Replace the launch storyboard.** Storyboards can only be compiled on macOS. Remove `LaunchScreen.storyboard` from the app target. In `Info.plist`, replace `UILaunchStoryboardName` with an empty `UILaunchScreen` dictionary.
 2. **Add an app icon.** A new React Native app has empty icon slots, which fail to compile on Linux.
-3. **Install the pods.** React Native's scripts expect two macOS commands. `Linux/cocoapods-shims` in this repository has stand-ins:
+3. **Install the pods.** React Native's scripts expect a few macOS commands. `Linux/cocoapods-shims` in this repository has stand-ins. They need `swiftc` and `xtool-rnative` in your `PATH`:
 
    ```bash
    cd ios
@@ -42,10 +42,14 @@ xtool-rnative xcode install path/to/Xcode.xip
 xtool-rnative dev build
 ```
 
-Add `-c release --ipa` for a standalone `.ipa`.
+Add `-c release --ipa` for a standalone `.ipa`, or `--triple arm64-apple-macosx` to build a react-native-macos app.
+
+Each compiler uses up to 450 MB of memory, and by default there's one per CPU thread. If that's too much, limit them with e.g. `--jobs 6`.
+
+Builds don't see your shell's environment variables, so that they give the same result everywhere. The exception is `node`, which is taken from your `PATH`. To pass on another variable, set `XTL_ENV_<NAME>`. For example, `XTL_ENV_SENTRY_DISABLE_AUTO_UPLOAD=true` sets `SENTRY_DISABLE_AUTO_UPLOAD`.
 
 ## Limitations
 
-- XIBs and storyboards inside pods can't be compiled either.
-- Pods that compile their own asset catalogs in CocoaPods' "Copy Pods Resources" script need `xcrun`, which isn't available.
+- Storyboards can't be compiled. For a macOS app, that means creating the menu bar and the app delegate in code instead of `Main.storyboard`. XIBs and storyboards inside pods don't work either.
+- Pods that compile their own asset catalogs in CocoaPods' "Copy Pods Resources" script don't work: the script runs `xcrun actool`, which isn't available.
 - The Hermes compiler that comes with React Native only supports x86_64 on Linux.
