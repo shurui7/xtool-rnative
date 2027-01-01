@@ -1,0 +1,27 @@
+#!/bin/sh
+# Swift's clang, set up to build for Apple platforms. Found with `xcrun -find cc`.
+# It must not fall back to Linux's own compiler: `configure` would then describe Linux, not iOS or macOS.
+fail() { echo "$(basename "$0") (xtool-rnative): $*" >&2; exit 1; }
+
+resources=$(swiftc -print-target-info 2>/dev/null | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')
+[ -n "$resources" ] || fail "can't find swiftc in PATH"
+toolchain=${XDG_CONFIG_HOME:-$HOME/.config}/xtool/components/darwin-toolchain/bin
+[ -x "$toolchain/ld64.lld" ] || fail "run \`xtool-rnative setup\` first"
+
+arch=arm64 sysroot=${SDKROOT:-} previous=
+for argument; do
+  case "$previous" in
+    -arch) arch=$argument;;
+    -isysroot) sysroot=$argument;;
+  esac
+  previous=$argument
+done
+# clang takes the platform and its version from the SDK, as on a Mac.
+case "$sysroot" in
+  *iPhoneSimulator*|*iPhoneOS*|*MacOSX*) target=$arch-apple-darwin;;
+  *) fail "pass -isysroot with the path of an iOS or macOS SDK";;
+esac
+
+# clang runs dsymutil when it links with -g. The linker version makes it use flags that ld64.lld supports.
+PATH=$toolchain:$PATH exec "${resources%/lib/swift}/bin/$(basename "$0")" --target="$target" \
+  --ld-path="$toolchain/ld64.lld" -mlinker-version=1200 -Wno-unused-command-line-argument "$@"

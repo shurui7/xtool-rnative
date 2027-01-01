@@ -1,0 +1,40 @@
+#!/bin/sh
+# CocoaPods' and React Native's scripts use this to find Apple's SDKs and compilers. Answer with xtool's.
+fail() { echo "xcrun (xtool-rnative): $*" >&2; exit 1; }
+
+arguments="$*" sdk=${SDKROOT:-macosx} action=run tool=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -sdk|--sdk) [ $# -gt 1 ] || fail "$1 needs a value"; sdk=$2; shift 2;;
+    -f|-find|--find) action=find; shift;;
+    -r|-run|--run) action=run; shift;;
+    -show-sdk-path|--show-sdk-path) action=sdk; shift;;
+    -*) fail "unsupported arguments: $arguments";;
+    *) tool=$1; shift; break;;
+  esac
+done
+
+if [ "$action" = sdk ]; then
+  developer=$(xtool-rnative xcode status | sed -n 's/^Path: //p')
+  [ -n "$developer" ] || fail "Install Xcode first: xtool-rnative xcode install"
+  case "$sdk" in
+    /*) path=$sdk;;
+    iphoneos*) name=iPhoneOS;;
+    iphonesimulator*) name=iPhoneSimulator;;
+    macosx*) name=MacOSX;;
+    *) fail "unsupported SDK: $sdk";;
+  esac
+  [ -n "${path:-}" ] || path=$developer/Platforms/$name.platform/Developer/SDKs/$name.sdk
+  [ -d "$path" ] || fail "SDK not found: $path"
+  echo "$path"
+  exit 0
+fi
+
+[ -n "$tool" ] || fail "unsupported arguments: $arguments"
+case "$tool" in
+  cc|clang|gcc) path=$(dirname "$(readlink -f "$0")")/tools/clang;;
+  c++|clang++|g++) path=$(dirname "$(readlink -f "$0")")/tools/clang++;;
+  *) path=${XDG_CONFIG_HOME:-$HOME/.config}/xtool/components/darwin-toolchain/bin/$tool;;
+esac
+[ -x "$path" ] || fail "can't find $tool"
+if [ "$action" = find ]; then echo "$path"; else exec "$path" "$@"; fi
