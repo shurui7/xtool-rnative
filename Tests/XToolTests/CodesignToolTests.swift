@@ -252,6 +252,44 @@ struct CodesignToolTests {
         expectNoDifference(Data(try #require(slots[7]).dropFirst(8)), emptyDER)
     }
 
+    @Test func signsTheCurrentVersionOfMacFrameworks() async throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let framework = root.appending(path: "Example.framework")
+        let version = framework.appending(path: "Versions/A")
+        try FileManager.default.createDirectory(at: version.appending(path: "Resources"), withIntermediateDirectories: true)
+        let original = machO(fileType: 6)
+        try original.write(to: version.appending(path: "Example"))
+        try PropertyListSerialization.data(fromPropertyList: [
+            "CFBundleIdentifier": "org.example.Example", "CFBundleExecutable": "Example",
+            "CFBundleVersion": "1", "CFBundlePackageType": "FMWK",
+        ], format: .xml, options: 0).write(to: version.appending(path: "Resources/Info.plist"))
+        for (link, target) in [("Versions/Current", "A"), ("Example", "Versions/Current/Example"),
+                               ("Resources", "Versions/Current/Resources")] {
+            try FileManager.default.createSymbolicLink(
+                atPath: framework.appending(path: link).path, withDestinationPath: target
+            )
+        }
+        try await sign(["Example.framework"], in: root)
+        #expect(try Data(contentsOf: version.appending(path: "Example")) != original)
+        #expect(try signatureSlots(at: version.appending(path: "Example"))[0] != nil)
+        #expect(FileManager.default.fileExists(atPath: version.appending(path: "_CodeSignature/CodeResources").path))
+        // The links must survive, and nothing may be added next to them.
+        let contents = try FileManager.default.contentsOfDirectory(atPath: framework.path).sorted()
+        expectNoDifference(contents, ["Example", "Resources", "Versions"])
+
+        try FileManager.default.removeItem(at: framework.appending(path: "Versions/Current"))
+        let result = try await withDependencies {
+            $0.workingDirectory = root
+        } operation: {
+            try await CodesignTool().execute(commandLine: ["codesign", "--force", "--sign", "-", "Example.framework"])
+        }
+        guard case .result(.exit(1), _, _) = result else {
+            Issue.record("Signing a framework without a current version should fail: \(result)")
+            return
+        }
+    }
+
     @Test func rejectsInvalidXMLBeforeSigning() async throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -36,7 +36,7 @@ struct CodesignTool: EmulatedTool {
         }
         let preservedMetadata = try options.preservedMetadata()
         let directory = d.workingDirectory
-        let path = URL(fileURLWithPath: options.path, relativeTo: directory).standardizedFileURL
+        let path = try Self.codeDirectory(for: URL(fileURLWithPath: options.path, relativeTo: directory).standardizedFileURL)
         let entitlements: Data?
         if let entitlementsPath = options.entitlements {
             let data = try Data(contentsOf: URL(fileURLWithPath: entitlementsPath, relativeTo: directory))
@@ -58,6 +58,29 @@ struct CodesignTool: EmulatedTool {
             deep: false,
             progress: { _ in }
         )
+        guard Self.isSealed(path) else { throw Console.Error("\(options.path): nothing was signed") }
+    }
+
+    /// The directory that holds the code and signature of the bundle at `url`.
+    ///
+    /// macOS frameworks keep these in `Versions/<x>`. To the signer that's a nested bundle, which it
+    /// skips when it signs the framework itself. Like Apple's codesign, sign the current version.
+    private static func codeDirectory(for url: URL) throws -> URL {
+        let versions = url.appending(path: "Versions", directoryHint: .isDirectory)
+        guard url.pathExtension == "framework", versions.dirExists else { return url }
+        let current = versions.appending(path: "Current", directoryHint: .isDirectory)
+        guard current.dirExists else {
+            throw Console.Error("\(url.path): bundle format is ambiguous (Versions/Current is missing)")
+        }
+        return current.resolvingSymlinksInPath()
+    }
+
+    /// Whether the bundle at `url` has a resource seal. Always true for a file, which doesn't need one.
+    private static func isSealed(_ url: URL) -> Bool {
+        guard url.dirExists else { return true }
+        return ["", "Contents/"].contains { prefix in
+            FileManager.default.fileExists(atPath: url.appending(path: "\(prefix)_CodeSignature/CodeResources").path)
+        }
     }
 
     private struct Options: ParsableArguments {
