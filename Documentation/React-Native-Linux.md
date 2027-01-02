@@ -52,4 +52,5 @@ Builds don't see your shell's environment variables, so that they give the same 
 
 - Storyboards can't be compiled. For a macOS app, that means creating the menu bar and the app delegate in code instead of `Main.storyboard`. XIBs and storyboards inside pods don't work either.
 - Pods that compile their own asset catalogs in CocoaPods' "Copy Pods Resources" script don't work: the script runs `xcrun actool`, which isn't available.
+- react-native-macos has a bug that crashes apps when they draw borders. Builds on Linux work around it, but this wasn't tested with `use_frameworks!`.
 - The Hermes compiler that comes with React Native only supports x86_64 on Linux.

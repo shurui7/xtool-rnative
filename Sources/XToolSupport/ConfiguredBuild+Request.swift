@@ -34,7 +34,10 @@ extension ConfiguredBuild {
         var settings: [String: String] = [:]
         // Open-source clang warns about flags that swift-build passes to every file, such as
         // -fmodules-cache-path for C++. That hides real problems, and fails targets that use -Werror.
-        settings["WARNING_CFLAGS"] = "$(inherited) -Wno-unused-command-line-argument $(\(LinuxHeaderOverlays.cFlagsSetting))"
+        settings["WARNING_CFLAGS"] = [
+            "$(inherited)", "-Wno-unused-command-line-argument",
+            "$(\(LinuxHeaderOverlays.cFlagsSetting))", "$(\(LinuxSourceFixes.cFlagsSetting))",
+        ].joined(separator: " ")
         settings["OTHER_CPLUSPLUSFLAGS"] = "$(inherited) $(\(LinuxHeaderOverlays.cxxFlagsSetting))"
         settings[LinuxScriptPhases.nodeDirectorySetting] = LinuxScriptPhases.nodeDirectory(
             path: d.rawCommandEnvironment.variables()["PATH"] ?? ""

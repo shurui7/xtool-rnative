@@ -26,7 +26,7 @@ enum LinuxHeaderOverlays {
             guard !headers.isEmpty else { continue }
             let root = directory.appending(path: "headers-\(sdk.name)")
             let overlay = directory.appending(path: "headers-\(sdk.name).yaml")
-            try Overlay(caseSensitive: "false", roots: [
+            try ClangOverlay(caseSensitive: "false", roots: [
                 .directory(name: root.path, contents: headers.map { .remap(name: $0.name, to: $0.url.path) }),
             ]).write(to: overlay)
             // `-idirafter` is searched last, so this only affects headers that wouldn't be found at all.
@@ -39,7 +39,7 @@ enum LinuxHeaderOverlays {
             let empty = directory.appending(path: "empty.modulemap")
             try Data().writeIfChanged(to: empty)
             let overlay = directory.appending(path: "modulemaps.yaml")
-            try Overlay(caseSensitive: "true", roots: moduleMaps.map { .file(name: $0.path, contents: empty.path) })
+            try ClangOverlay(caseSensitive: "true", roots: moduleMaps.map { .file(name: $0.path, contents: empty.path) })
                 .write(to: overlay)
             settings[cxxFlagsSetting] = #"-ivfsoverlay "\#(overlay.path)""#
         }
@@ -130,7 +130,7 @@ enum LinuxHeaderOverlays {
 }
 
 /// A clang virtual file system overlay. See `RedirectingFileSystem` in LLVM's `VirtualFileSystem.h`.
-private struct Overlay: Encodable {
+struct ClangOverlay: Encodable {
     struct Entry: Encodable {
         var type: String
         var name: String

@@ -80,6 +80,7 @@ struct XcodeBuildDescriber {
         let files = LinuxProjectFiles(workspace: pif.workspace)
         let directory = project.base.rootDirectory.appending(path: "xtool/.xtool-tmp/Linux")
         try LinuxHeaderOverlays.add(to: &pif.workspace, files: files, directory: directory)
+        try LinuxSourceFixes.add(to: &pif.workspace, files: files, directory: directory)
         if let xcode = try XcodeInstallation.selected() {
             try LinuxFrameworkAliases.add(
                 to: &pif.workspace, files: files, directory: directory, platformsDirectory: xcode.platformsDirectory

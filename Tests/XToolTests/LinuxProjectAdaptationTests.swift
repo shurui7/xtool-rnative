@@ -97,6 +97,78 @@ final class LinuxProjectAdaptationTests {
         #expect(try flags([:], xcconfig: "OTHER_CPLUSPLUSFLAGS = $(inherited) -fcxx-modules") == "")
     }
 
+    /// Compiles react-native-macos's code for drawing images, which leaves a block on the stack that outlives it.
+    @Test func keepsImageDrawingBlocksAlive() async throws {
+        let package = "node_modules/react-native-macos/React/Base"
+        try write("#define OTHER 1\n", to: "\(package)/macOS/Other.h")
+        try write("""
+        #pragma once
+        #define NS_NOESCAPE __attribute__((noescape))
+        typedef void (^RCTUIGraphicsImageDrawingActions)(int);
+        @interface Renderer
+        - (id)imageWithActions:(NS_NOESCAPE RCTUIGraphicsImageDrawingActions)actions;
+        - (void)run:(NS_NOESCAPE RCTUIGraphicsImageDrawingActions)actions;
+        @end
+
+        """, to: "\(package)/RCTUIKit.h")
+        try write("""
+        #import <React/RCTUIKit.h>
+        #import "Other.h"
+        #import "../RCTUIKit.h"
+        _Static_assert(OTHER, "");
+        id keep(void (^)(void));
+        @implementation Renderer
+        - (id)imageWithActions:(NS_NOESCAPE RCTUIGraphicsImageDrawingActions)actions { return keep(^{ actions(1); }); }
+        - (void)run:(NS_NOESCAPE RCTUIGraphicsImageDrawingActions)actions { actions(1); }
+        @end
+
+        """, to: "\(package)/macOS/RCTUIKit.m")
+        try write("""
+        #import <React/RCTUIKit.h>
+        void use(int);
+        id draw(Renderer *renderer, int size) { return [renderer imageWithActions:^(int context) { use(size); }]; }
+
+        """, to: "RCTBorderDrawing.m")
+        try FileManager.default.createSymbolicLink(
+            atPath: url("Pods/Headers/Public/React-Core/React/RCTUIKit.h").path,
+            withDestinationPath: "../../../../../\(package)/RCTUIKit.h"
+        )
+        let original = try String(contentsOf: url("\(package)/RCTUIKit.h"), encoding: .utf8)
+
+        var workspace = workspace(settings: [:], files: ["../\(package)/RCTUIKit.h", "../\(package)/macOS/RCTUIKit.m"])
+        try LinuxSourceFixes.add(
+            to: &workspace, files: LinuxProjectFiles(workspace: workspace), directory: root.appending(path: "out")
+        )
+        let settings = workspace.projects[1].buildConfigs[0].settings
+        let flags = try #require(settings[single: "XTL_SOURCE_FIX_CFLAGS[sdk=macosx*]"])
+        #expect(try await compileObjectiveC("RCTBorderDrawing.m", flags: "").contains("_NSConcreteStackBlock") == false)
+        #expect(try await compileObjectiveC("RCTBorderDrawing.m", flags: flags).contains("_NSConcreteStackBlock"))
+        // Headers next to the file must still be found.
+        #expect(try await compileObjectiveC("\(package)/macOS/RCTUIKit.m", flags: flags).contains("_NSConcreteStackBlock"))
+        // Other methods might rely on their promise, and the project itself doesn't change.
+        let corrected = try #require(LinuxSourceFixes.correct(original))
+        #expect(corrected.contains("imageWithActions:(RCTUIGraphicsImageDrawingActions)actions"))
+        #expect(corrected.contains("run:(NS_NOESCAPE RCTUIGraphicsImageDrawingActions)actions"))
+        #expect(LinuxSourceFixes.correct(corrected) == nil)
+        #expect(try String(contentsOf: url("\(package)/RCTUIKit.h"), encoding: .utf8) == original)
+    }
+
+    /// Returns the LLVM IR of an Objective-C file, compiled for a Mac. The shell handles the quotes in `flags`.
+    private func compileObjectiveC(_ file: String, flags: String) async throws -> String {
+        let clang = try await d.toolchain.toolchainRoot.appending("usr/bin/clang").string
+        let result = try await Subprocess.run(
+            .path("/bin/bash"),
+            arguments: ["-c", """
+            '\(clang)' --target=arm64-apple-macosx14 -nostdinc -fobjc-arc -Wno-objc-root-class -S -emit-llvm -o - \
+            -IPods/Headers/Public/React-Core \(flags) '\(url(file).path)'
+            """],
+            workingDirectory: FilePath(root.path),
+            output: .string(limit: .max), error: .string(limit: .max)
+        )
+        #expect(result.terminationStatus.isSuccess, "\(result.standardError ?? "")")
+        return result.standardOutput ?? ""
+    }
+
     /// Like clang in an Xcode build with CocoaPods, and returns its errors. The shell handles the quotes in `flags`.
     private func compile(flags: String) async throws -> String {
         let clang = try await d.toolchain.toolchainRoot.appending("usr/bin/clang").string
@@ -113,7 +185,7 @@ final class LinuxProjectAdaptationTests {
     }
 
     /// A workspace with CocoaPods' project and an app, both based on `Pods/App.xcconfig`.
-    private func workspace(settings: [String: String]) -> XPIF.Workspace {
+    private func workspace(settings: [String: String], files: [String] = []) -> XPIF.Workspace {
         func configuration(_ id: String, settings: [String: String] = [:]) -> XPIF.BuildConfig {
             var values = XPIF.BuildSettings()
             for (name, value) in settings { values[single: name] = value }
@@ -125,7 +197,7 @@ final class LinuxProjectAdaptationTests {
         target.common.buildConfigs = [targetConfiguration]
         let pods = XPIF.Group(id: "pods-group", path: "", subitems: [
             .file(.init(id: "xcconfig", path: "App.xcconfig")), .file(.init(id: "openssl", path: "OpenSSL.xcframework")),
-        ])
+        ] + files.map { .file(.init(id: .init($0), path: $0)) })
         return XPIF.Workspace(id: "workspace", name: "App", path: root.path, projects: [
             XPIF.Project(
                 id: "pods", path: url("Pods/Pods.xcodeproj").path, projectDir: url("Pods").path, name: "Pods",
